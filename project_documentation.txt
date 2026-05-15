@@ -1,0 +1,767 @@
+PROJECT DOCUMENTATION
+Tweet Optimizer
+
+1. PROJECT SUMMARY
+
+Tweet Optimizer is a Streamlit application for generating, scoring, comparing, and refining short social-media posts. The system combines:
+
+- a persisted BERT classifier for local text scoring
+- a rule-based feature engineering layer
+- a Monte Carlo simulation engine
+- a guided prompt-to-draft workflow
+- a result interpretation and iteration loop
+
+The project is designed to be understandable, explainable, and easy to extend. It is intentionally modular so that data loading, UI rendering, model handling, feature scoring, and simulation logic are not tightly coupled.
+
+
+2. PROJECT OBJECTIVES
+
+Primary objectives:
+
+- help a user turn a plain-language idea into several candidate tweet drafts
+- compare those drafts under simulated uncertainty instead of one deterministic score
+- surface why one draft is stronger than another
+- make it possible to improve the winner and rerun the comparison
+
+Engineering objectives:
+
+- keep the app local-first
+- avoid retraining the language model on every run
+- keep the codebase small and readable
+- persist reusable artifacts on disk
+- support both manual-draft and prompt-driven workflows
+
+
+3. REPOSITORY STRUCTURE
+
+Repository root:
+
+- README.md
+- project_documentation.txt
+- tweet_optimizer/
+
+Application folder:
+
+- app.py
+- data_loader.py
+- monte_carlo.py
+- README.md
+- requirements.txt
+- scorer.py
+- training.1600000.processed.noemoticon.csv
+- tweet_model.py
+- artifacts/
+
+Artifacts folder:
+
+- artifacts/bert_sentiment/
+- artifacts/hf_cache/
+
+
+4. MAJOR ARCHITECTURAL COMPONENTS
+
+4.1 Presentation Layer
+
+File:
+- tweet_optimizer/app.py
+
+Responsibilities:
+
+- page configuration
+- custom CSS injection
+- sidebar controls
+- prompt entry area
+- manual draft editor
+- model-status display
+- simulation-results display
+- chart rendering
+- result explanation and suggestions
+- improvement and rerun workflow
+- Streamlit session-state coordination
+
+
+4.2 Data Layer
+
+File:
+- tweet_optimizer/data_loader.py
+
+Responsibilities:
+
+- load Sentiment140 CSV
+- normalize text
+- sample data for interactivity
+- create helper columns used by the explorer tab
+- map sentiment labels into binary values used by training
+
+
+4.3 Heuristic Scoring Layer
+
+File:
+- tweet_optimizer/scorer.py
+
+Responsibilities:
+
+- convert a draft into normalized communication features
+- provide interpretable signals that are understandable without ML internals
+
+
+4.4 Simulation Layer
+
+File:
+- tweet_optimizer/monte_carlo.py
+
+Responsibilities:
+
+- inject uncertainty into feature scores
+- calculate repeated weighted outcomes
+- produce ranking statistics
+- output confidence intervals
+
+
+4.5 Language Model Layer
+
+File:
+- tweet_optimizer/tweet_model.py
+
+Responsibilities:
+
+- define BERT model configuration
+- control Hugging Face caching behavior
+- fine-tune BERT once and save it
+- load the saved BERT model later
+- score generated text for positive-tone probability
+- generate prompt-based candidate drafts
+- suggest improvements
+- generate refined variants
+
+
+5. ARCHITECTURE AT A GLANCE
+
+Logical pipeline:
+
+User input
+  -> Streamlit interface
+  -> optional saved BERT load
+  -> draft generation or manual draft entry
+  -> heuristic feature extraction
+  -> Monte Carlo simulation
+  -> ranked results
+  -> suggestion layer
+  -> refined draft generation
+  -> rerun loop
+
+Explorer side pipeline:
+
+Sentiment140 CSV
+  -> data_loader.py
+  -> derived columns
+  -> Plotly charts
+
+
+6. APPLICATION STARTUP FLOW
+
+When app.py starts:
+
+1. Streamlit page config is applied.
+2. Custom CSS is injected.
+3. The Sentiment140 dataset path is resolved.
+4. The dataset is loaded through load_dataset().
+5. Sidebar controls are rendered.
+6. Tabs are rendered:
+   - Optimize Tweets
+   - Dataset Explorer
+   - How It Works
+7. The Optimize Tweets tab attempts to reuse the saved BERT model if it exists.
+
+
+7. UI STRUCTURE
+
+7.1 Sidebar
+
+Contains:
+
+- optimization goal selector
+- Monte Carlo iteration slider
+- dataset availability indicator
+
+7.2 Optimize Tweets Tab
+
+Contains:
+
+- prompt-to-draft generator
+- BERT model status
+- BERT training button if needed
+- generated-draft actions
+- manual draft editor
+- simulation results
+- feature chart
+- ranked alternatives
+- suggestions for the top draft
+- improvement rerun button
+
+7.3 Dataset Explorer Tab
+
+Contains:
+
+- sample size metric
+- average tweet length
+- positive share
+- emoji usage
+- histogram
+- sentiment pie chart
+- average word count chart
+- hashtag chart
+- correlation chart
+
+7.4 How It Works Tab
+
+Contains:
+
+- explanation of Monte Carlo logic
+- flowchart visualization
+- confidence interval explanation
+- weighting matrix
+
+
+8. DATASET DETAILS
+
+Primary dataset file:
+
+- training.1600000.processed.noemoticon.csv
+
+Expected columns:
+
+- target
+- ids
+- date
+- flag
+- user
+- text
+
+Label mapping:
+
+- target 0 -> Negative
+- target 4 -> Positive
+
+Data loader behavior:
+
+- reads with Latin-1 encoding
+- fills missing text
+- strips whitespace
+- samples up to 50,000 rows for responsive UI
+- creates:
+  - tweet_length
+  - word_count
+  - hashtag_count
+  - has_emoji
+  - has_question
+  - sentiment_numeric
+
+
+9. BERT MODEL DESIGN
+
+9.1 Base Model
+
+Default base checkpoint:
+
+- google/bert_uncased_L-2_H-128_A-2
+
+This is a compact BERT-family model that keeps local fine-tuning feasible on a normal machine without turning the app into a heavy infrastructure project.
+
+9.2 Training Configuration
+
+Current training defaults in tweet_model.py:
+
+- max training samples: 6000
+- train/test split: 80/20
+- max token length: 96
+- epochs: 1
+- batch size: 16
+- optimizer: AdamW
+- labels: binary sequence classification
+
+9.3 Why BERT Is Saved Once
+
+The model is not retrained every app session because:
+
+- repeated retraining would slow the UI badly
+- model weights do not need to change unless the dataset or design changes
+- persisted artifacts allow reuse across sessions
+- saved metadata makes model state inspectable
+
+9.4 Saved Model Location
+
+- tweet_optimizer/artifacts/bert_sentiment/
+
+Expected files include:
+
+- config.json
+- metadata.json
+- model.safetensors
+- tokenizer.json
+- tokenizer_config.json
+
+9.5 Saved Metadata
+
+Current metadata values:
+
+- accuracy: 0.6558333333333334
+- roc_auc: 0.7141083333333332
+- sample_size: 6000
+- base_model_name: google/bert_uncased_L-2_H-128_A-2
+- epochs: 1
+- batch_size: 16
+- max_samples: 6000
+
+Interpretation:
+
+- the model is useful as a local ranking signal
+- it is not a production-grade high-accuracy sentiment engine
+- it should be treated as supportive context, not final truth
+
+
+10. HUGGING FACE CACHE REDIRECTION
+
+The project explicitly redirects Hugging Face cache directories into:
+
+- tweet_optimizer/artifacts/hf_cache/
+
+Reason:
+
+- avoids permission issues with the user's global cache
+- keeps model downloads inside the project folder
+- makes the project more portable and self-contained
+
+Environment variables set by tweet_model.py:
+
+- HF_HOME
+- HUGGINGFACE_HUB_CACHE
+- TRANSFORMERS_CACHE
+
+
+11. WHAT BERT DOES AND DOES NOT DO
+
+BERT does:
+
+- provide positive-tone probability estimates
+- help rank generated drafts
+- help drive suggestion logic
+
+BERT does not:
+
+- replace the Monte Carlo engine
+- directly generate free-form language like a large chat model
+- define the final winning score by itself
+
+Important architectural note:
+
+Final draft ranking is still based on Monte Carlo scores built from heuristic feature extraction. BERT is supportive, not dominant.
+
+
+12. PROMPT-TO-DRAFT GENERATION DESIGN
+
+The generator is intentionally lightweight.
+
+It uses:
+
+- prompt cleaning
+- keyword extraction
+- stop-word filtering
+- goal-specific hooks
+- goal-specific calls to action
+- simple hashtag construction
+- BERT tone scoring for ranking candidate outputs
+
+Why this approach was used:
+
+- it keeps the project local and reproducible
+- it avoids needing a paid external LLM API
+- it is easier to understand and document
+
+Current limitation:
+
+- generated text can still feel template-like
+
+
+13. FEATURE ENGINEERING DESIGN
+
+The heuristic feature layer produces five normalized scores.
+
+13.1 Hook Strength
+
+Signals:
+
+- starts with a question word
+- contains numbers
+- starts with a power word
+
+Purpose:
+
+- reward openings likely to create attention or curiosity
+
+13.2 Clarity
+
+Signals:
+
+- based mainly on character length bands
+
+Purpose:
+
+- reward concise, scannable tweet-length structures
+
+13.3 Emotional Pull
+
+Signals:
+
+- emoji count
+- exclamation count
+- emotional keywords
+
+Purpose:
+
+- reward emotionally vivid language
+
+13.4 Hashtag Strategy
+
+Signals:
+
+- number of hashtags
+
+Purpose:
+
+- reward one or two hashtags
+- penalize excessive hashtags
+
+13.5 Readability
+
+Signals:
+
+- average word length
+- presence of long words
+- call-to-action words
+
+Purpose:
+
+- reward fast-reading phrasing and directness
+
+
+14. MONTE CARLO ENGINE DESIGN
+
+The MonteCarloOptimizer accepts:
+
+- goal
+- iterations
+- list of tweets
+
+For each tweet:
+
+1. Extract heuristic features.
+2. Repeat for N iterations.
+3. Add Gaussian noise with standard deviation 0.1 to each feature.
+4. Clip noisy values into 0.0 to 1.0.
+5. Apply goal-specific weights.
+6. Store the weighted score.
+7. Aggregate mean, standard deviation, and confidence interval.
+
+Outputs per draft:
+
+- tweet
+- mean_score
+- std_dev
+- confidence_interval
+- feature_scores
+- rank
+
+
+15. GOAL WEIGHTING
+
+Supported optimization goals:
+
+- Maximize Engagement
+- Grow Followers
+- Promote Brand
+- Go Viral
+
+Why goals matter:
+
+- different campaigns value different writing patterns
+- a draft that is good for virality may not be ideal for clarity-heavy brand messaging
+
+
+16. SUGGESTION ENGINE
+
+The top-draft suggestion list is generated by checking:
+
+- hook weakness
+- clarity weakness
+- emotional weakness
+- readability weakness
+- hashtag weakness
+- BERT positive-tone weakness
+- goal-specific strategic advice
+
+This keeps suggestions concrete rather than generic.
+
+
+17. IMPROVED VARIANT GENERATION
+
+The rerun helper:
+
+- reads the current winner
+- extracts a content sentence
+- builds new variants around improvement heuristics
+- adds goal-aware hooks and calls to action
+- reuses hashtag logic
+- reruns Monte Carlo on the new set
+
+
+18. STREAMLIT SESSION STATE DESIGN
+
+Important session keys include:
+
+- draft_count
+- generator_prompt
+- optimization_results
+- last_goal
+- last_iterations
+- last_simulation_source
+- draft_generation_notice
+- pending_draft_inputs
+- tweet_input_0 through tweet_input_5
+
+Why pending_draft_inputs exists:
+
+- Streamlit raises exceptions if widget state is modified after widget instantiation
+- generated or refined drafts are therefore queued first
+- then applied on the next rerun before text areas are created
+
+This pattern prevents:
+
+- draft_count mutation errors
+- tweet_input_x mutation errors
+
+
+19. CHARTING AND ANALYTICS
+
+Charts are built with Plotly.
+
+Current charts:
+
+- winning tweet feature breakdown
+- tweet length histogram
+- sentiment pie
+- average word count by sentiment
+- top hashtags
+- tweet length vs sentiment correlation
+- Monte Carlo flowchart
+
+Purpose:
+
+- make the app feel explainable instead of black-box
+- connect text optimization with real dataset context
+
+
+20. CURRENT FILE-BY-FILE RESPONSIBILITIES
+
+app.py
+- UI, session state, orchestration, rendering, wiring
+
+data_loader.py
+- dataset ingestion and feature prep
+
+monte_carlo.py
+- stochastic simulation and ranking
+
+scorer.py
+- interpretable feature scoring
+
+tweet_model.py
+- saved BERT pipeline plus draft-generation helpers
+
+requirements.txt
+- runtime dependencies
+
+README.md
+- GitHub-facing overview and setup documentation
+
+project_documentation.txt
+- detailed engineering and maintenance reference
+
+
+21. RUNTIME DEPENDENCIES
+
+Key dependencies:
+
+- streamlit
+- pandas
+- numpy
+- plotly
+- scikit-learn
+- emoji
+- torch
+- transformers
+- safetensors
+
+Role summary:
+
+- Streamlit: UI runtime
+- pandas: tabular data work
+- numpy: numeric work and simulation
+- Plotly: charts
+- scikit-learn: train/test split and metrics
+- emoji: emoji detection
+- torch: BERT training/inference
+- transformers: tokenizer/model loading
+- safetensors: model persistence format
+
+
+22. HOW TO RUN
+
+From the tweet_optimizer folder:
+
+1. Activate the environment
+2. Run:
+
+streamlit run app.py
+
+Do not use:
+
+python app.py
+
+because Streamlit context warnings and incorrect runtime behavior can appear when launched outside the Streamlit runner.
+
+
+23. HOW TO TEST
+
+Manual prompt test:
+
+- enter a long description in "What do you want to say?"
+- click "Generate + Run"
+
+Manual draft test:
+
+- set draft count between 2 and 6
+- paste manual alternatives
+- click "Run Simulation"
+
+Improvement loop test:
+
+- run a simulation
+- click "Generate Improved Variants + Rerun"
+- confirm new drafts appear and rerun works
+
+Saved model reuse test:
+
+- close the app
+- relaunch the app
+- confirm it loads the saved BERT model instead of training again
+
+
+24. HOW TO RETRAIN BERT
+
+Option 1:
+
+- delete or rename tweet_optimizer/artifacts/bert_sentiment/
+- restart the app
+- click the BERT training button if needed
+
+Option 2:
+
+- call train_tweet_model(..., force_retrain=True) from a Python script
+
+Current app note:
+
+- the UI is designed around train-once and reuse
+- explicit force-retrain controls are not yet exposed in the interface
+
+
+25. KNOWN LIMITATIONS
+
+- generation is template-guided rather than LLM-native
+- the Monte Carlo engine relies on heuristic features
+- current BERT metrics are good enough for local experimentation, not enterprise moderation
+- Sentiment140 is older Twitter-era data and may not fully reflect current posting styles
+- no formal automated test suite exists yet
+- no persistent experiment history database exists
+
+
+26. TROUBLESHOOTING
+
+Issue:
+missing ScriptRunContext
+
+Likely cause:
+running python app.py instead of streamlit run app.py
+
+Issue:
+widget state cannot be modified after instantiation
+
+Likely cause:
+attempting to write directly to Streamlit widget keys after they already exist in the same run
+
+Current fix in project:
+queued pending_draft_inputs workflow
+
+Issue:
+raw HTML appears in ranked alternatives
+
+Likely cause:
+multiline/indented HTML inside markdown causing literal rendering
+
+Current fix in project:
+flattened HTML badge strings
+
+Issue:
+BERT does not load
+
+Check:
+
+- project virtual environment is active
+- requirements are installed
+- artifacts/bert_sentiment exists
+- no corruption in saved model files
+
+
+27. ENGINEERING STRENGTHS OF THIS PROJECT
+
+- modular boundaries are clear
+- UI and model logic are separated
+- persisted model architecture avoids wasteful retraining
+- the project mixes ML, simulation, and explainability
+- data explorer increases interpretability and project value
+- issues encountered during development were handled with structural fixes rather than hacks
+
+
+28. RECOMMENDED NEXT IMPROVEMENTS
+
+- add a real LLM drafting backend
+- add formal unit tests for scorer.py and monte_carlo.py
+- add integration tests for the prompt-to-rerun flow
+- add model versioning support
+- add a UI option for retraining BERT
+- allow users to upload custom labeled datasets
+- optionally blend BERT score into the Monte Carlo final score
+- persist experiment runs to JSON or SQLite
+
+
+29. MAINTENANCE NOTES
+
+If modifying this project later, pay special attention to:
+
+- Streamlit widget ordering
+- session-state mutation timing
+- BERT artifact persistence
+- cache path behavior for Hugging Face
+- keeping README and metadata aligned with actual defaults
+
+
+30. CONCLUSION
+
+Tweet Optimizer is a compact but multi-layered system. It is not just a UI, not just a model, and not just a simulation. Its value comes from the combination of:
+
+- reusable local BERT scoring
+- interpretable heuristic features
+- uncertainty-aware Monte Carlo ranking
+- an iterative drafting workflow
+
+That combination makes the project a strong example of practical Python application design for AI-assisted content tooling.

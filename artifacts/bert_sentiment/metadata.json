@@ -1,0 +1,10 @@
+{
+  "accuracy": 0.6558333333333334,
+  "roc_auc": 0.7141083333333332,
+  "sample_size": 6000,
+  "base_model_name": "google/bert_uncased_L-2_H-128_A-2",
+  "trained_at": "2026-05-14T11:41:28.335625+00:00",
+  "epochs": 1,
+  "batch_size": 16,
+  "max_samples": 6000
+}

@@ -1,0 +1,10 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Keep the trained model artifact, but ignore local Hugging Face cache.
+artifacts/hf_cache/
+
+# Keep the large training dataset local so GitHub pushes do not fail.
+training.1600000.processed.noemoticon.csv
